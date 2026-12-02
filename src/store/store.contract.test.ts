@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { hm } from "@/core/availability";
 import { MemoryStore } from "./memory";
-import { createTestStore } from "./test-db";
+import { createRealPgTestStore, createTestStore } from "./test-db";
 import { NotFoundError, SlotTakenError, type Store } from "./types";
 
 const closers: (() => Promise<unknown>)[] = [];
@@ -20,6 +20,19 @@ const implementations: [string, () => Promise<Store>][] = [
       return t.store;
     },
   ],
+  // Runs only when a real Postgres is provided, as in CI: TEST_DATABASE_URL=postgres://...
+  ...(process.env.TEST_DATABASE_URL
+    ? [
+        [
+          "DrizzleStore (real Postgres)",
+          async () => {
+            const t = await createRealPgTestStore(process.env.TEST_DATABASE_URL!);
+            closers.push(t.close);
+            return t.store;
+          },
+        ] as [string, () => Promise<Store>],
+      ]
+    : []),
 ];
 
 const at = (hhmm: string, day = "2026-12-07") => new Date(`${day}T${hhmm}:00Z`);
