@@ -2,7 +2,7 @@
 
 Online booking for a small salon or clinic, built with TypeScript and Next.js.
 
-Status: phase 1 done (availability engine in `src/core`). See [docs/PLAN.md](docs/PLAN.md) for the full plan.
+Status: phase 2 done (availability engine in `src/core`, data layer in `src/store`). See [docs/PLAN.md](docs/PLAN.md) for the full plan.
 
 ## Run
 
