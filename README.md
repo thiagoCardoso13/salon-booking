@@ -2,7 +2,7 @@
 
 Online booking for a small salon or clinic, built with TypeScript and Next.js.
 
-Status: phase 5 done (availability engine in `src/core`, data layer in `src/store`, public booking flow at `/book`, owner area at `/admin`, email reminders). The app runs on an in-memory demo store for now, so bookings reset on restart. See [docs/PLAN.md](docs/PLAN.md) for the full plan.
+Status: phase 6 in progress, code done and CI green, waiting for the deploy (availability engine in `src/core`, data layer in `src/store`, public booking flow at `/book`, owner area at `/admin`, email reminders). The app runs on an in-memory demo store for now, so bookings reset on restart. See [docs/PLAN.md](docs/PLAN.md) for the full plan.
 
 ## Run
 
@@ -30,3 +30,24 @@ The owner can see the day or week agenda, move or cancel bookings, edit services
 - Each booking has a `reminder_sent_at` mark that is claimed with one atomic update, so overlapping runs send once. A failed send releases the mark and the next run retries. Moving a booking clears the mark.
 - Provider: [Resend](https://resend.com) over plain `fetch`. Set `RESEND_API_KEY` and `EMAIL_FROM` (a verified sender). Without them, development prints emails to the server console and production sends nothing. Logs never contain client email addresses.
 - Not covered: cancellation emails, or reminders for bookings made the evening before the cron already ran.
+
+## Tests
+
+| Command | What it runs |
+| --- | --- |
+| `npm test` | Unit tests, plus the store contract against PGlite (in-process Postgres). |
+| `TEST_DATABASE_URL=postgres://... npm test` | The same contract also against a real Postgres, each test in its own throwaway database. Includes the race where 10 simultaneous requests fight for one slot over parallel connections. |
+| `E2E_DATABASE_URL=postgres://... npm run test:e2e` | Playwright against the production build and a local Postgres (installed Chrome, no browser download). |
+
+CI runs all three against a Postgres service container.
+
+## Deploy (Vercel + Neon)
+
+1. Create a Neon project. Copy the direct connection string (for migrations) and the pooled one (host contains `-pooler`, for the app).
+2. Create the tables and, for a demo site, add the fictional salon (use the direct string):
+   ```bash
+   DATABASE_URL='postgres://...' npm run db:migrate
+   DATABASE_URL='postgres://...' npm run db:seed   # only adds data when the database has no services
+   ```
+3. Import the repo in Vercel and set these environment variables: `DATABASE_URL` (pooled string), `OWNER_PASSWORD`, `SESSION_SECRET`, `CRON_SECRET`, `SITE_URL` (the public https address), and optionally `RESEND_API_KEY` and `EMAIL_FROM`.
+4. Deploy. In production the app refuses to start without `DATABASE_URL` (set `ALLOW_MEMORY_STORE=1` only for a throwaway demo). `vercel.json` registers the daily reminder cron; Vercel sends `CRON_SECRET` as a bearer token on its own.
