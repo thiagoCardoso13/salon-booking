@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localToUtc, offsetAt, parseIsoDate, weekdayOf } from "./time";
+import { addDays, localDateOf, localToUtc, offsetAt, parseIsoDate, weekdayOf } from "./time";
 
 const MADRID = "Europe/Madrid";
 
@@ -40,5 +40,19 @@ describe("dates", () => {
   it("rejects malformed and impossible dates", () => {
     expect(() => parseIsoDate("2026-2-3")).toThrow(RangeError);
     expect(() => parseIsoDate("2026-02-30")).toThrow(RangeError);
+  });
+});
+
+describe("localDateOf and addDays", () => {
+  it("uses the local date, not the UTC date", () => {
+    // 23:30 UTC on Dec 7 is already Dec 8 in Madrid (UTC+1).
+    expect(localDateOf(new Date("2026-12-07T23:30:00Z"), MADRID)).toBe("2026-12-08");
+    expect(localDateOf(new Date("2026-12-07T22:30:00Z"), MADRID)).toBe("2026-12-07");
+  });
+
+  it("adds days across month, year and leap boundaries", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
+    expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
   });
 });

@@ -76,3 +76,18 @@ export function localToUtc(date: string, minutesOfDay: number, timeZone: string)
   if (valid.length > 0) return new Date(Math.min(...valid));
   return new Date(candidates[0]); // gap: use the offset in force before the change
 }
+
+/** Local calendar date (YYYY-MM-DD) of an instant in the given time zone. */
+export function localDateOf(instant: Date, timeZone: string): string {
+  const p: Record<string, string> = {};
+  for (const part of formatterFor(timeZone).formatToParts(instant)) {
+    if (part.type !== "literal") p[part.type] = part.value;
+  }
+  return `${p.year.padStart(4, "0")}-${p.month.padStart(2, "0")}-${p.day.padStart(2, "0")}`;
+}
+
+/** Calendar arithmetic on YYYY-MM-DD strings (no time zone involved). */
+export function addDays(date: string, days: number): string {
+  const { y, m, d } = parseIsoDate(date);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
