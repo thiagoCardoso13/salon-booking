@@ -49,5 +49,5 @@ CI runs all three against a Postgres service container.
    DATABASE_URL='postgres://...' npm run db:migrate
    DATABASE_URL='postgres://...' npm run db:seed   # only adds data when the database has no services
    ```
-3. Import the repo in Vercel and set these environment variables: `DATABASE_URL` (pooled string), `OWNER_PASSWORD`, `SESSION_SECRET`, `CRON_SECRET`, `SITE_URL` (the public https address), and optionally `RESEND_API_KEY` and `EMAIL_FROM`.
+3. Import the repo in Vercel (the build runs `db:migrate` by itself, and `db:seed` too when `SEED_DEMO_DATA=1`, so step 2 can be skipped) and set these environment variables: `DATABASE_URL` (pooled string), `OWNER_PASSWORD`, `SESSION_SECRET`, `CRON_SECRET`, `SEED_DEMO_DATA=1` (demo sites only), and optionally `SITE_URL` (Vercel provides the production domain on its own), plus `RESEND_API_KEY` and `EMAIL_FROM`.
 4. Deploy. In production the app refuses to start without `DATABASE_URL` (set `ALLOW_MEMORY_STORE=1` only for a throwaway demo). `vercel.json` registers the daily reminder cron; Vercel sends `CRON_SECRET` as a bearer token on its own.

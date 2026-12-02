@@ -12,7 +12,8 @@
     "db:migrate": "tsx scripts/migrate.mts",
     "db:seed": "tsx scripts/seed.mts",
     "db:reset": "tsx scripts/reset.mts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "vercel-build": "npm run db:migrate && if [ \"$SEED_DEMO_DATA\" = \"1\" ]; then npm run db:seed; fi && next build"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

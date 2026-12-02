@@ -11,5 +11,7 @@ export function getSender(): EmailSender {
 
 /** Public address of the app, used to build the cancel link inside emails. */
 export function siteUrl(): string {
-  return (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  // On Vercel the production domain is provided automatically, without the protocol.
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined;
+  return (process.env.SITE_URL ?? vercel ?? "http://localhost:3000").replace(/\/+$/, "");
 }
