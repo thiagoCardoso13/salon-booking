@@ -28,6 +28,14 @@ export class MemoryStore implements Store {
     return { ...s };
   }
 
+  async updateService(id: string, input: { name: string; durationMin: number; priceCents: number }) {
+    const s = this.services.get(id);
+    if (!s) throw new NotFoundError("Service");
+    if (!(input.durationMin > 0)) throw new RangeError("durationMin must be positive");
+    Object.assign(s, input);
+    return { ...s };
+  }
+
   async listServices() {
     return [...this.services.values()].map((s) => ({ ...s }));
   }
@@ -39,6 +47,17 @@ export class MemoryStore implements Store {
     const p: Professional = { id: randomUUID(), name: input.name, serviceIds: [...new Set(input.serviceIds)] };
     this.professionals.set(p.id, p);
     this.schedules.set(p.id, { weeklyHours: {}, daysOff: [] });
+    return { ...p, serviceIds: [...p.serviceIds] };
+  }
+
+  async updateProfessional(id: string, input: { name: string; serviceIds: string[] }) {
+    const p = this.professionals.get(id);
+    if (!p) throw new NotFoundError("Professional");
+    for (const sid of input.serviceIds) {
+      if (!this.services.has(sid)) throw new NotFoundError("Service");
+    }
+    p.name = input.name;
+    p.serviceIds = [...new Set(input.serviceIds)];
     return { ...p, serviceIds: [...p.serviceIds] };
   }
 
@@ -96,6 +115,32 @@ export class MemoryStore implements Store {
     };
     this.bookings.set(record.id, record);
     return { ...record };
+  }
+
+  async getBooking(id: string) {
+    const b = this.bookings.get(id);
+    return b ? { ...b } : null;
+  }
+
+  async listAllBookings(from: Date, to: Date) {
+    return [...this.bookings.values()]
+      .filter((b) => b.status === "confirmed" && b.start < to && from < b.end)
+      .sort((a, b) => a.start.getTime() - b.start.getTime())
+      .map((b) => ({ ...b }));
+  }
+
+  async moveBooking(id: string, start: Date) {
+    const b = this.bookings.get(id);
+    if (!b || b.status !== "confirmed") throw new NotFoundError("Booking");
+    const end = new Date(start.getTime() + (b.end.getTime() - b.start.getTime()));
+    for (const other of this.bookings.values()) {
+      if (other.id !== id && other.professionalId === b.professionalId && other.status === "confirmed" && start < other.end && other.start < end) {
+        throw new SlotTakenError();
+      }
+    }
+    b.start = start;
+    b.end = end;
+    return { ...b };
   }
 
   async listBookings(professionalId: string, from: Date, to: Date) {

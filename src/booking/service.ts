@@ -36,18 +36,19 @@ export function bookableRange(cfg: BusinessConfig, now: Date): { first: string; 
 export async function availableSlots(
   store: Store,
   cfg: BusinessConfig,
-  q: { professionalId: string; serviceId: string; date: string },
+  q: { professionalId: string; serviceId: string; date: string; ignoreBookingId?: string; durationMin?: number },
   now: Date,
 ): Promise<Date[]> {
   const days = await bookableDays(store, cfg, q, now);
   return days.find((d) => d.date === q.date)?.slots ?? [];
 }
 
-/** Every bookable day in the horizon with its free slots. Loads schedule and bookings once. */
+/** Every bookable day in the horizon with its free slots. Loads schedule and bookings once.
+ *  `ignoreBookingId` leaves one booking out and `durationMin` overrides the service length, both for moving a booking. */
 export async function bookableDays(
   store: Store,
   cfg: BusinessConfig,
-  q: { professionalId: string; serviceId: string },
+  q: { professionalId: string; serviceId: string; ignoreBookingId?: string; durationMin?: number },
   now: Date,
 ): Promise<{ date: string; slots: Date[] }[]> {
   const { service } = await loadContext(store, q.professionalId, q.serviceId);
@@ -56,7 +57,8 @@ export async function bookableDays(
   // Start a buffer earlier so a booking from the evening before still blocks early slots.
   const from = new Date(localToUtc(first, 0, cfg.timeZone).getTime() - cfg.bufferMin * MINUTE);
   const to = localToUtc(addDays(last, 1), 0, cfg.timeZone);
-  const bookings = await store.listBookings(q.professionalId, from, to);
+  // When moving a booking, its current time must not block its own new time.
+  const bookings = (await store.listBookings(q.professionalId, from, to)).filter((b) => b.id !== q.ignoreBookingId);
 
   const out: { date: string; slots: Date[] }[] = [];
   for (let date = first; date <= last; date = addDays(date, 1)) {
@@ -68,7 +70,7 @@ export async function bookableDays(
         weeklyHours: schedule.weeklyHours,
         daysOff: schedule.daysOff,
         bookings,
-        durationMin: service.durationMin,
+        durationMin: q.durationMin ?? service.durationMin,
         bufferMin: cfg.bufferMin,
         stepMin: cfg.stepMin,
         now,

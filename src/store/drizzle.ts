@@ -59,6 +59,14 @@ export class DrizzleStore implements Store {
     return row;
   }
 
+  async updateService(id: string, input: { name: string; durationMin: number; priceCents: number }): Promise<Service> {
+    if (!(input.durationMin > 0)) throw new RangeError("durationMin must be positive");
+    if (!UUID.test(id)) throw new NotFoundError("Service");
+    const [row] = await this.db.update(schema.services).set(input).where(eq(schema.services.id, id)).returning();
+    if (!row) throw new NotFoundError("Service");
+    return row;
+  }
+
   async listServices(): Promise<Service[]> {
     return this.db.select().from(schema.services).orderBy(asc(schema.services.name));
   }
@@ -77,6 +85,24 @@ export class DrizzleStore implements Store {
       }
       return { id: p.id, name: p.name, serviceIds };
     });
+  }
+
+  async updateProfessional(id: string, input: { name: string; serviceIds: string[] }): Promise<Professional> {
+    await this.requireProfessional(id);
+    const serviceIds = [...new Set(input.serviceIds)];
+    if (serviceIds.some((sid) => !UUID.test(sid))) throw new NotFoundError("Service");
+    if (serviceIds.length > 0) {
+      const found = await this.db.select({ id: schema.services.id }).from(schema.services).where(inArray(schema.services.id, serviceIds));
+      if (found.length !== serviceIds.length) throw new NotFoundError("Service");
+    }
+    await this.db.transaction(async (tx) => {
+      await tx.update(schema.professionals).set({ name: input.name }).where(eq(schema.professionals.id, id));
+      await tx.delete(schema.professionalServices).where(eq(schema.professionalServices.professionalId, id));
+      if (serviceIds.length > 0) {
+        await tx.insert(schema.professionalServices).values(serviceIds.map((serviceId) => ({ professionalId: id, serviceId })));
+      }
+    });
+    return { id, name: input.name, serviceIds };
   }
 
   async listProfessionals(): Promise<Professional[]> {
@@ -158,6 +184,35 @@ export class DrizzleStore implements Store {
           clientEmail: input.clientEmail,
         })
         .returning();
+      return toRecord(row);
+    } catch (err) {
+      if (pgCode(err) === EXCLUSION_VIOLATION) throw new SlotTakenError();
+      throw err;
+    }
+  }
+
+  async getBooking(id: string): Promise<BookingRecord | null> {
+    if (!UUID.test(id)) return null;
+    const [row] = await this.db.select().from(schema.bookings).where(eq(schema.bookings.id, id));
+    return row ? toRecord(row) : null;
+  }
+
+  async listAllBookings(from: Date, to: Date): Promise<BookingRecord[]> {
+    const rows = await this.db
+      .select()
+      .from(schema.bookings)
+      .where(and(eq(schema.bookings.status, "confirmed"), lt(schema.bookings.startsAt, to), gt(schema.bookings.endsAt, from)))
+      .orderBy(asc(schema.bookings.startsAt));
+    return rows.map(toRecord);
+  }
+
+  async moveBooking(id: string, start: Date): Promise<BookingRecord> {
+    if (!UUID.test(id)) throw new NotFoundError("Booking");
+    const [current] = await this.db.select().from(schema.bookings).where(and(eq(schema.bookings.id, id), eq(schema.bookings.status, "confirmed")));
+    if (!current) throw new NotFoundError("Booking");
+    const end = new Date(start.getTime() + (current.endsAt.getTime() - current.startsAt.getTime()));
+    try {
+      const [row] = await this.db.update(schema.bookings).set({ startsAt: start, endsAt: end }).where(eq(schema.bookings.id, id)).returning();
       return toRecord(row);
     } catch (err) {
       if (pgCode(err) === EXCLUSION_VIOLATION) throw new SlotTakenError();

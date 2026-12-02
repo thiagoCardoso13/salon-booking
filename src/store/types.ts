@@ -61,7 +61,11 @@ export interface Store {
   createService(input: { name: string; durationMin: number; priceCents?: number }): Promise<Service>;
   listServices(): Promise<Service[]>;
 
+  /** Changing a service does not change bookings that already exist. */
+  updateService(id: string, input: { name: string; durationMin: number; priceCents: number }): Promise<Service>;
+
   createProfessional(input: { name: string; serviceIds: string[] }): Promise<Professional>;
+  updateProfessional(id: string, input: { name: string; serviceIds: string[] }): Promise<Professional>;
   listProfessionals(): Promise<Professional[]>;
 
   /** Replaces the whole weekly schedule of a professional. */
@@ -72,6 +76,11 @@ export interface Store {
 
   /** The end time comes from the service duration. Throws SlotTakenError on overlap. */
   createBooking(input: NewBooking): Promise<BookingRecord>;
+  getBooking(id: string): Promise<BookingRecord | null>;
+  /** Confirmed bookings of all professionals overlapping [from, to), ordered by start. */
+  listAllBookings(from: Date, to: Date): Promise<BookingRecord[]>;
+  /** Moves a confirmed booking, keeping its length. Throws NotFoundError or SlotTakenError. */
+  moveBooking(id: string, start: Date): Promise<BookingRecord>;
   /** Confirmed bookings overlapping [from, to), ordered by start. */
   listBookings(professionalId: string, from: Date, to: Date): Promise<BookingRecord[]>;
   getBookingByToken(token: string): Promise<BookingRecord | null>;

@@ -139,6 +139,57 @@ describe.each(implementations)("Store contract: %s", (_name, make) => {
     expect(await store.cancelBooking("nope")).toBeNull();
   });
 
+  it("updates a service without changing existing bookings", async () => {
+    const { store, cut, ana, client } = await setup(make);
+    const b = await store.createBooking({ professionalId: ana.id, serviceId: cut.id, start: at("09:00"), ...client });
+    const updated = await store.updateService(cut.id, { name: "Cut & style", durationMin: 90, priceCents: 3000 });
+    expect(updated).toMatchObject({ id: cut.id, name: "Cut & style", durationMin: 90, priceCents: 3000 });
+    expect((await store.getBooking(b.id))?.end).toEqual(at("10:00"));
+    const next = await store.createBooking({ professionalId: ana.id, serviceId: cut.id, start: at("12:00"), ...client });
+    expect(next.end).toEqual(at("13:30"));
+    await expect(store.updateService(randomUUID(), { name: "x", durationMin: 10, priceCents: 0 })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(store.updateService(cut.id, { name: "x", durationMin: 0, priceCents: 0 })).rejects.toThrow(RangeError);
+  });
+
+  it("updates a professional's name and services", async () => {
+    const { store, cut, color, leo } = await setup(make);
+    const updated = await store.updateProfessional(leo.id, { name: "Leo B.", serviceIds: [color.id] });
+    expect(updated).toMatchObject({ id: leo.id, name: "Leo B.", serviceIds: [color.id] });
+    const listed = (await store.listProfessionals()).find((p) => p.id === leo.id);
+    expect(listed).toMatchObject({ name: "Leo B.", serviceIds: [color.id] });
+    await expect(store.updateProfessional(randomUUID(), { name: "x", serviceIds: [] })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(store.updateProfessional(leo.id, { name: "x", serviceIds: [randomUUID()] })).rejects.toBeInstanceOf(NotFoundError);
+    void cut;
+  });
+
+  it("gets a booking by id and lists confirmed bookings of everyone", async () => {
+    const { store, cut, ana, leo, client } = await setup(make);
+    const a = await store.createBooking({ professionalId: ana.id, serviceId: cut.id, start: at("11:00"), ...client });
+    await store.createBooking({ professionalId: leo.id, serviceId: cut.id, start: at("09:00"), ...client });
+    const gone = await store.createBooking({ professionalId: leo.id, serviceId: cut.id, start: at("15:00"), ...client });
+    await store.cancelBooking(gone.cancelToken);
+    expect((await store.getBooking(a.id))?.id).toBe(a.id);
+    expect(await store.getBooking(randomUUID())).toBeNull();
+    expect(await store.getBooking("nope")).toBeNull();
+    const all = await store.listAllBookings(at("00:00"), at("23:59"));
+    expect(all.map((b) => b.start)).toEqual([at("09:00"), at("11:00")]);
+  });
+
+  it("moves a booking, keeping its length and never onto another booking", async () => {
+    const { store, color, ana, client } = await setup(make);
+    const long = await store.createBooking({ professionalId: ana.id, serviceId: color.id, start: at("09:00"), ...client });
+    await store.createBooking({ professionalId: ana.id, serviceId: color.id, start: at("13:00"), ...client });
+    const moved = await store.moveBooking(long.id, at("10:00")); // overlaps its own old time: allowed
+    expect(moved.start).toEqual(at("10:00"));
+    expect(moved.end).toEqual(at("12:00"));
+    expect(moved.cancelToken).toBe(long.cancelToken);
+    await expect(store.moveBooking(long.id, at("12:30"))).rejects.toBeInstanceOf(SlotTakenError);
+    expect((await store.getBooking(long.id))?.start).toEqual(at("10:00"));
+    await expect(store.moveBooking(randomUUID(), at("10:00"))).rejects.toBeInstanceOf(NotFoundError);
+    await store.cancelBooking(long.cancelToken);
+    await expect(store.moveBooking(long.id, at("09:00"))).rejects.toBeInstanceOf(NotFoundError);
+  });
+
   it("lets exactly one of many simultaneous requests win the same slot", async () => {
     const { store, cut, ana, client } = await setup(make);
     const attempts = await Promise.allSettled(

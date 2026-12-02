@@ -103,3 +103,14 @@ describe("bookSlot", () => {
     await expect(bookSlot(store, config, input, NOW)).rejects.toBeInstanceOf(SlotTakenError);
   });
 });
+
+describe("ignoreBookingId (moving a booking)", () => {
+  it("lets a booking's own time and the time next to it be free", async () => {
+    const ctx = await setup();
+    const { store, service, ana, config } = ctx;
+    const b = await store.createBooking({ professionalId: ana.id, serviceId: service.id, start: new Date("2026-12-07T09:00:00Z"), clientName: "A", clientEmail: "a@example.com" });
+    const q = { professionalId: ana.id, serviceId: service.id, date: MONDAY };
+    expect(times(await availableSlots(store, config, q, NOW))).toEqual(["08:00", "10:00"]);
+    expect(times(await availableSlots(store, config, { ...q, ignoreBookingId: b.id }, NOW))).toEqual(["08:00", "09:00", "10:00"]);
+  });
+});
