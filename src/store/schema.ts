@@ -90,6 +90,8 @@ export const bookings = pgTable(
     clientName: text("client_name").notNull(),
     clientEmail: text("client_email").notNull(),
     status: text("status", { enum: ["confirmed", "cancelled"] }).notNull().default("confirmed"),
+    /** Set when the day-before reminder was sent (or is being sent). Cleared when the booking moves. */
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true, mode: "date" }),
     cancelToken: uuid("cancel_token").notNull().defaultRandom().unique(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },

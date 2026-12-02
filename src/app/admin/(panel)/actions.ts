@@ -2,12 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { ZodError } from "zod";
 import { dayOffSchema, parseHoursForm, professionalFormSchema, serviceFormSchema } from "@/admin/schema";
 import { business } from "@/booking/config";
 import { availableSlots } from "@/booking/service";
 import { localDateOf } from "@/core/time";
 import { logout, requireOwner } from "@/lib/auth";
+import { getNotifyDeps } from "@/reminders/deps";
+import { notifyBooking } from "@/reminders/service";
 import { getStore } from "@/store";
 import { NotFoundError, SlotTakenError } from "@/store/types";
 
@@ -138,7 +141,8 @@ export async function moveBookingAction(id: string, startIso: string) {
   if (!slots.some((s) => s.getTime() === start.getTime())) redirect(`${back}?error=taken`);
 
   try {
-    await store.moveBooking(id, start);
+    const moved = await store.moveBooking(id, start);
+    after(async () => notifyBooking(await getNotifyDeps(), moved, "moved"));
   } catch (err) {
     if (err instanceof SlotTakenError) redirect(`${back}?error=taken`);
     throw err;

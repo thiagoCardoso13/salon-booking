@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { normalizeIntervals, type WeeklyHours } from "@/core/availability";
 import { parseIsoDate } from "@/core/time";
@@ -43,6 +43,7 @@ function toRecord(row: typeof schema.bookings.$inferSelect): BookingRecord {
     clientEmail: row.clientEmail,
     status: row.status,
     cancelToken: row.cancelToken,
+    reminderSentAt: row.reminderSentAt,
     createdAt: row.createdAt,
   };
 }
@@ -212,7 +213,7 @@ export class DrizzleStore implements Store {
     if (!current) throw new NotFoundError("Booking");
     const end = new Date(start.getTime() + (current.endsAt.getTime() - current.startsAt.getTime()));
     try {
-      const [row] = await this.db.update(schema.bookings).set({ startsAt: start, endsAt: end }).where(eq(schema.bookings.id, id)).returning();
+      const [row] = await this.db.update(schema.bookings).set({ startsAt: start, endsAt: end, reminderSentAt: null }).where(eq(schema.bookings.id, id)).returning();
       return toRecord(row);
     } catch (err) {
       if (pgCode(err) === EXCLUSION_VIOLATION) throw new SlotTakenError();
@@ -235,6 +236,22 @@ export class DrizzleStore implements Store {
       )
       .orderBy(asc(schema.bookings.startsAt));
     return rows.map(toRecord);
+  }
+
+  async claimReminder(id: string, at: Date): Promise<boolean> {
+    if (!UUID.test(id)) return false;
+    // One atomic UPDATE: only the caller that flips NULL to a time gets a row back.
+    const rows = await this.db
+      .update(schema.bookings)
+      .set({ reminderSentAt: at })
+      .where(and(eq(schema.bookings.id, id), eq(schema.bookings.status, "confirmed"), isNull(schema.bookings.reminderSentAt)))
+      .returning({ id: schema.bookings.id });
+    return rows.length === 1;
+  }
+
+  async releaseReminder(id: string): Promise<void> {
+    if (!UUID.test(id)) return;
+    await this.db.update(schema.bookings).set({ reminderSentAt: null }).where(eq(schema.bookings.id, id));
   }
 
   async getBookingByToken(token: string): Promise<BookingRecord | null> {

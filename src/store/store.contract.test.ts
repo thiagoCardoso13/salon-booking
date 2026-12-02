@@ -190,6 +190,37 @@ describe.each(implementations)("Store contract: %s", (_name, make) => {
     await expect(store.moveBooking(long.id, at("09:00"))).rejects.toBeInstanceOf(NotFoundError);
   });
 
+  it("lets exactly one caller claim a reminder, and release lets it be claimed again", async () => {
+    const { store, cut, ana, client } = await setup(make);
+    const b = await store.createBooking({ professionalId: ana.id, serviceId: cut.id, start: at("09:00"), ...client });
+    expect(b.reminderSentAt).toBeNull();
+    const claims = await Promise.all(Array.from({ length: 5 }, () => store.claimReminder(b.id, new Date("2026-12-06T07:00:00Z"))));
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    expect((await store.getBooking(b.id))?.reminderSentAt).toEqual(new Date("2026-12-06T07:00:00Z"));
+    await store.releaseReminder(b.id);
+    expect((await store.getBooking(b.id))?.reminderSentAt).toBeNull();
+    expect(await store.claimReminder(b.id, new Date())).toBe(true);
+  });
+
+  it("never claims reminders for cancelled or unknown bookings", async () => {
+    const { store, cut, ana, client } = await setup(make);
+    const b = await store.createBooking({ professionalId: ana.id, serviceId: cut.id, start: at("09:00"), ...client });
+    await store.cancelBooking(b.cancelToken);
+    expect(await store.claimReminder(b.id, new Date())).toBe(false);
+    expect(await store.claimReminder(randomUUID(), new Date())).toBe(false);
+    expect(await store.claimReminder("nope", new Date())).toBe(false);
+    await store.releaseReminder("nope");
+  });
+
+  it("clears the reminder mark when a booking moves", async () => {
+    const { store, cut, ana, client } = await setup(make);
+    const b = await store.createBooking({ professionalId: ana.id, serviceId: cut.id, start: at("09:00"), ...client });
+    await store.claimReminder(b.id, new Date());
+    const moved = await store.moveBooking(b.id, at("12:00"));
+    expect(moved.reminderSentAt).toBeNull();
+    expect(await store.claimReminder(b.id, new Date())).toBe(true);
+  });
+
   it("lets exactly one of many simultaneous requests win the same slot", async () => {
     const { store, cut, ana, client } = await setup(make);
     const attempts = await Promise.allSettled(

@@ -111,6 +111,7 @@ export class MemoryStore implements Store {
       clientEmail: input.clientEmail,
       status: "confirmed",
       cancelToken: randomUUID(),
+      reminderSentAt: null,
       createdAt: new Date(),
     };
     this.bookings.set(record.id, record);
@@ -140,6 +141,7 @@ export class MemoryStore implements Store {
     }
     b.start = start;
     b.end = end;
+    b.reminderSentAt = null;
     return { ...b };
   }
 
@@ -148,6 +150,18 @@ export class MemoryStore implements Store {
       .filter((b) => b.professionalId === professionalId && b.status === "confirmed" && b.start < to && from < b.end)
       .sort((a, b) => a.start.getTime() - b.start.getTime())
       .map((b) => ({ ...b }));
+  }
+
+  async claimReminder(id: string, at: Date) {
+    const b = this.bookings.get(id);
+    if (!b || b.status !== "confirmed" || b.reminderSentAt) return false;
+    b.reminderSentAt = at;
+    return true;
+  }
+
+  async releaseReminder(id: string) {
+    const b = this.bookings.get(id);
+    if (b) b.reminderSentAt = null;
   }
 
   async getBookingByToken(token: string) {

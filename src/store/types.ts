@@ -30,6 +30,8 @@ export interface BookingRecord {
   clientEmail: string;
   status: BookingStatus;
   cancelToken: string;
+  /** Null until the reminder email is sent. */
+  reminderSentAt: Date | null;
   createdAt: Date;
 }
 
@@ -79,10 +81,18 @@ export interface Store {
   getBooking(id: string): Promise<BookingRecord | null>;
   /** Confirmed bookings of all professionals overlapping [from, to), ordered by start. */
   listAllBookings(from: Date, to: Date): Promise<BookingRecord[]>;
-  /** Moves a confirmed booking, keeping its length. Throws NotFoundError or SlotTakenError. */
+  /** Moves a confirmed booking, keeping its length and clearing its reminder mark. Throws NotFoundError or SlotTakenError. */
   moveBooking(id: string, start: Date): Promise<BookingRecord>;
   /** Confirmed bookings overlapping [from, to), ordered by start. */
   listBookings(professionalId: string, from: Date, to: Date): Promise<BookingRecord[]>;
+  /**
+   * Marks the reminder as sent, but only if it was not marked yet and the booking
+   * is confirmed. Returns true for exactly one caller, so two overlapping cron
+   * runs cannot both send it.
+   */
+  claimReminder(id: string, at: Date): Promise<boolean>;
+  /** Undoes claimReminder after a failed send so the next run retries. */
+  releaseReminder(id: string): Promise<void>;
   getBookingByToken(token: string): Promise<BookingRecord | null>;
   /** Idempotent. Returns null when the token is unknown. */
   cancelBooking(token: string): Promise<BookingRecord | null>;
